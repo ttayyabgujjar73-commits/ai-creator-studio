@@ -1,54 +1,153 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>AI Creator Studio</title>
-  <style>
-    body {
-      margin: 0;
-      padding: 30px 15px;
-      background: #10121c;
-      color: white;
-      font-family: Arial, sans-serif;
-      text-align: center;
-    }
-    h1 { color: #8b7cff; }
-    .card {
-      max-width: 500px;
-      margin: 20px auto;
-      padding: 22px;
-      background: #202438;
-      border-radius: 15px;
-    }
-    button {
-      padding: 12px 22px;
-      background: #7565ee;
-      color: white;
-      border: 0;
-      border-radius: 8px;
-      font-size: 16px;
-    }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Creator Studio</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#090d18;color:#fff;font-family:Arial,sans-serif}
+header{padding:22px;background:#111a2d;border-bottom:1px solid #29344b}
+header h1{margin:0;color:#8b9cff;font-size:25px}
+header p{color:#aab4c8;margin-bottom:0}
+main{max-width:850px;margin:25px auto;padding:15px}
+nav{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px}
+button{cursor:pointer;border:0;border-radius:9px;padding:13px 18px;background:#263653;color:white;font-weight:bold}
+button.active,.primary{background:#596cff}
+.panel{background:#121b2d;border:1px solid #283650;border-radius:15px;padding:20px;margin-bottom:18px}
+h2{margin-top:0;color:#a8b5ff}
+textarea{width:100%;min-height:180px;background:#080f1e;color:white;border:1px solid #34435f;border-radius:10px;padding:15px;font-size:16px;resize:vertical}
+input{width:100%;padding:13px;background:#080f1e;color:white;border:1px solid #34435f;border-radius:9px;margin:8px 0}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:15px}
+#status{margin-top:15px;color:#aebcff}
+audio{width:100%;margin-top:15px}
+.hidden{display:none}
+small{color:#aab4c8;line-height:1.6}
+footer{text-align:center;color:#8793a9;padding:25px}
+</style>
 </head>
 <body>
-  <h1>AI Creator Studio</h1>
-  <p>Your AI creation workspace</p>
+<header>
+<h1>AI Creator Studio</h1>
+<p>Your creative AI workspace</p>
+</header>
 
-  <div class="card">
-    <h2>Voice Studio</h2>
-    <p>Create voiceovers for your videos.</p>
-    <button onclick="alert('Voice Studio is ready for integration')">
-      Open Voice Studio
-    </button>
-  </div>
+<main>
+<nav>
+<button class="active" onclick="showTab('voice',this)">Voice Studio</button>
+<button onclick="showTab('clone',this)">Voice Clone</button>
+<button onclick="showTab('video',this)">Video Studio</button>
+</nav>
 
-  <div class="card">
-    <h2>Video Studio</h2>
-    <p>Create videos with AI tools.</p>
-    <button onclick="alert('Video Studio is ready for integration')">
-      Open Video Studio
-    </button>
-  </div>
+<section id="voice" class="panel">
+<h2>AI Voice Generator</h2>
+<p>Enter your script and generate an AI voiceover.</p>
+<textarea id="script" placeholder="Write or paste your script here..."></textarea>
+<div class="actions">
+<button class="primary" id="generate" onclick="generateVoice()">Generate Voice</button>
+<button onclick="document.getElementById('script').value=''">Clear Text</button>
+</div>
+<div id="status"></div>
+<audio id="player" controls class="hidden"></audio>
+<button id="download" class="primary hidden" onclick="downloadAudio()">Download MP3</button>
+</section>
+
+<section id="clone" class="panel hidden">
+<h2>Voice Cloning</h2>
+<p>Use only your own voice or a voice you have explicit permission to use.</p>
+<small>Voice cloning is not connected yet. It needs a separate Fish Audio voice-cloning API endpoint and a voice sample. Your current TTS API connection does not activate cloning automatically.</small>
+</section>
+
+<section id="video" class="panel hidden">
+<h2>Video Studio</h2>
+<p>Plan your video project here.</p>
+<textarea id="videoPrompt" placeholder="Describe the video you want to create..."></textarea>
+<div class="actions">
+<button onclick="savePrompt()">Save Video Prompt</button>
+</div>
+<div id="videoStatus"></div>
+<small>AI video generation is not connected yet. A separate video-generation service is required.</small>
+</section>
+</main>
+
+<footer>AI Creator Studio · Voice powered by Fish Audio</footer>
+
+<script>
+let audioBlob = null;
+
+function showTab(id,btn){
+  document.querySelectorAll('main section').forEach(s=>s.classList.add('hidden'));
+  document.getElementById(id).classList.remove('hidden');
+  document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+}
+
+async function generateVoice(){
+  const text=document.getElementById('script').value.trim();
+  const status=document.getElementById('status');
+  const btn=document.getElementById('generate');
+  const player=document.getElementById('player');
+  const download=document.getElementById('download');
+
+  if(!text){
+    status.textContent='Please enter your script first.';
+    return;
+  }
+
+  btn.disabled=true;
+  download.classList.add('hidden');
+  player.classList.add('hidden');
+  status.textContent='Generating your voice... Please wait.';
+
+  try{
+    const response=await fetch('/api/tts',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({text:text})
+    });
+
+    if(!response.ok){
+      let message='Voice generation failed.';
+      try{
+        const error=await response.json();
+        message=error.error || message;
+        if(error.details) message += ' ' + error.details;
+      }catch(e){}
+      throw new Error(message);
+    }
+
+    audioBlob=await response.blob();
+    if(!audioBlob.size) throw new Error('No audio received.');
+
+    player.src=URL.createObjectURL(audioBlob);
+    player.classList.remove('hidden');
+    download.classList.remove('hidden');
+    status.textContent='Voice generated successfully!';
+  }catch(error){
+    status.textContent='Error: '+error.message;
+  }finally{
+    btn.disabled=false;
+  }
+}
+
+function downloadAudio(){
+  if(!audioBlob)return;
+  const url=URL.createObjectURL(audioBlob);
+  const a=document.createElement('a');
+  a.href=url;
+  a.download='AI-voiceover.mp3';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function savePrompt(){
+  const prompt=document.getElementById('videoPrompt').value.trim();
+  document.getElementById('videoStatus').textContent=
+    prompt ? 'Video prompt entered. AI video generation is not connected yet.' :
+    'Please enter a video prompt.';
+}
+</script>
 </body>
 </html>
+
