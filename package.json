@@ -1,12 +1,5 @@
 {
   "name": "ai-creator-studio",
   "version": "1.0.0",
-  "description": "AI Creator Studio Backend",
-  "main": "server.js",
-  "scripts": {
-    "start": "node server.js"
-  },
-  "engines": {
-    "node": ">=18"
-  }
+  "private": true
 }
